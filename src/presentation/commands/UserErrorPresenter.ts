@@ -46,7 +46,7 @@ export async function showUserErrorMessage(input: UserErrorPresentationInput): P
  * 从未知错误中提取适合直接展示给用户的短消息。
  *
  * @param {unknown} error 原始错误。
- * @param {any} fallbackMessage 错误无消息时的兜底文案。
+ * @param {string} fallbackMessage 错误无消息时的兜底文案。
  * @returns {string} 用户可读的错误消息。
  */
 export function extractUserErrorMessage(

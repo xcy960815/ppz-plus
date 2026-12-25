@@ -7,6 +7,7 @@ import type {
   TableRowPage,
 } from "../../application/shared/TableDataTypes";
 import type { PostgreSqlTableDataProvider } from "../../application/postgresql/PostgreSqlTableDataProvider";
+import { escapeDoubleQuotedIdentifier, escapeSingleQuotedString } from "../shared/sqlFormat";
 import { PostgreSqlConnectionAdapter } from "./PostgreSqlConnectionAdapter";
 import type { PgRuntimeClient } from "./PgRuntimeTypes";
 import { PostgreSqlRuntimeLoader } from "./PostgreSqlRuntimeLoader";
@@ -627,7 +628,7 @@ export class PgPostgreSqlTableDataProvider implements PostgreSqlTableDataProvide
    * @returns {string} 可拼接 SQL 的标识符。
    */
   private quoteIdentifier(value: string): string {
-    return `"${value.replaceAll('"', '""')}"`;
+    return escapeDoubleQuotedIdentifier(value);
   }
 
   /**
@@ -648,6 +649,6 @@ export class PgPostgreSqlTableDataProvider implements PostgreSqlTableDataProvide
    * @returns {string} 可读 SQL 字面量。
    */
   private formatSqlLiteral(value: string): string {
-    return `'${value.replaceAll("'", "''")}'`;
+    return `'${escapeSingleQuotedString(value)}'`;
   }
 }

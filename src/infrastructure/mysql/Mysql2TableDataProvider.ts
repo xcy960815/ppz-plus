@@ -15,6 +15,7 @@ import type {
   MySqlTableUpdateResult,
 } from "../../application/mysql/MySqlTableDataProvider";
 import type { MySqlTableDataProvider } from "../../application/mysql/MySqlTableDataProvider";
+import { escapeBacktickIdentifier, escapeMySqlString } from "../shared/sqlFormat";
 import { MySqlConnectionAdapter } from "./MySqlConnectionAdapter";
 import { MySqlRuntimeLoader } from "./MySqlRuntimeLoader";
 import type { MySqlRuntimeClient, MySqlQueryRows } from "./MySqlRuntimeTypes";
@@ -909,15 +910,7 @@ export class Mysql2TableDataProvider implements MySqlTableDataProvider {
    * @returns {string} 转义后的字符串字面量内容。
    */
   private escapeSqlString(value: string): string {
-    return value
-      .replaceAll("\\", "\\\\")
-      .replaceAll("\0", "\\0")
-      .replaceAll("\n", "\\n")
-      .replaceAll("\r", "\\r")
-      .replaceAll("\b", "\\b")
-      .replaceAll("\t", "\\t")
-      .replaceAll("\u001a", "\\Z")
-      .replaceAll("'", "\\'");
+    return escapeMySqlString(value);
   }
 
   /**
@@ -1033,7 +1026,7 @@ export class Mysql2TableDataProvider implements MySqlTableDataProvider {
    * @returns {string} 转义后的标识符。
    */
   private escapeIdentifier(identifier: string): string {
-    return `\`${identifier.replaceAll("`", "``")}\``;
+    return escapeBacktickIdentifier(identifier);
   }
 
   /**

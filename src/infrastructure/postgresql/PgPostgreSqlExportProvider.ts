@@ -13,6 +13,7 @@ import type {
 } from "../../domain/export/SqlExportDocument";
 import { formatSqlExportFileName } from "../../domain/export/SqlExportFileName";
 import { SQL_EXPORT_FORMAT } from "../../domain/export/SqlExportFormat";
+import { escapeDoubleQuotedIdentifier, escapeSingleQuotedString } from "../shared/sqlFormat";
 import { stringifyObjectValue } from "../shared/stringifyObjectValue";
 import { PostgreSqlConnectionAdapter } from "./PostgreSqlConnectionAdapter";
 import type { PgRuntimeClient } from "./PgRuntimeTypes";
@@ -368,7 +369,7 @@ export class PgPostgreSqlExportProvider implements PostgreSqlExportProvider {
    * @returns {string} CREATE SCHEMA SQL。
    */
   private renderCreateSchemaStatement(schemaName: string): string {
-    return `CREATE SCHEMA IF NOT EXISTS ${this.escapeIdentifier(schemaName)};`;
+    return `CREATE SCHEMA IF NOT EXISTS ${escapeDoubleQuotedIdentifier(schemaName)};`;
   }
 
   /**
@@ -381,7 +382,7 @@ export class PgPostgreSqlExportProvider implements PostgreSqlExportProvider {
    * @returns {string} SET search_path SQL。
    */
   private renderSetSearchPathStatement(schemaName: string): string {
-    return `SET search_path TO ${this.escapeIdentifier(schemaName)};`;
+    return `SET search_path TO ${escapeDoubleQuotedIdentifier(schemaName)};`;
   }
 
   /**
@@ -522,7 +523,7 @@ export class PgPostgreSqlExportProvider implements PostgreSqlExportProvider {
   ): Promise<string> {
     const sequences = await this.listOwnedSequences(client, target);
     const columns = await this.listColumns(client, target);
-    const primaryKeys = await this.listPrimaryKeys(client, target);
+    const primaryKeys = await this.listConstraints(client, target, "p");
     const indexes = await this.listIndexes(client, target);
     const blocks = [];
 
@@ -543,11 +544,11 @@ export class PgPostgreSqlExportProvider implements PostgreSqlExportProvider {
     }
 
     if (indexes.length > 0) {
-      blocks.push(indexes.map((index) => this.renderIndexStatement(index)).join("\n"));
+      blocks.push(indexes.map((index) => `${index.indexDefinition};`).join("\n"));
     }
 
     if (options.includeForeignKeys) {
-      const foreignKeys = await this.listForeignKeys(client, target);
+      const foreignKeys = await this.listConstraints(client, target, "f");
       if (foreignKeys.length > 0) {
         blocks.push(this.renderForeignKeyStatements(target, foreignKeys));
       }
@@ -593,34 +594,6 @@ export class PgPostgreSqlExportProvider implements PostgreSqlExportProvider {
     return result.rows
       .map((row) => this.normalizeColumnDefinition(row))
       .filter((column): column is PostgreSqlColumnDefinition => column !== undefined);
-  }
-
-  /**
-   * 读取 PostgreSQL 表主键约束。
-   *
-   * @param {PgRuntimeClient} client 当前可用的 pg 客户端。
-   * @param {PostgreSqlExportTableTarget} target 表级导出目标。
-   * @returns {Promise<readonly PostgreSqlConstraintDefinition[]>} 主键约束定义列表。
-   */
-  private async listPrimaryKeys(
-    client: PgRuntimeClient,
-    target: PostgreSqlExportTableTarget,
-  ): Promise<readonly PostgreSqlConstraintDefinition[]> {
-    return this.listConstraints(client, target, "p");
-  }
-
-  /**
-   * 读取 PostgreSQL 表外键约束。
-   *
-   * @param {PgRuntimeClient} client 当前可用的 pg 客户端。
-   * @param {PostgreSqlExportTableTarget} target 表级导出目标。
-   * @returns {Promise<readonly PostgreSqlConstraintDefinition[]>} 外键约束定义列表。
-   */
-  private async listForeignKeys(
-    client: PgRuntimeClient,
-    target: PostgreSqlExportTableTarget,
-  ): Promise<readonly PostgreSqlConstraintDefinition[]> {
-    return this.listConstraints(client, target, "f");
   }
 
   /**
@@ -752,7 +725,7 @@ export class PgPostgreSqlExportProvider implements PostgreSqlExportProvider {
     const statements: string[] = [];
 
     for (const target of targets) {
-      const foreignKeys = await this.listForeignKeys(client, target);
+      const foreignKeys = await this.listConstraints(client, target, "f");
       if (foreignKeys.length > 0) {
         statements.push(this.renderForeignKeyStatements(target, foreignKeys));
       }
@@ -799,7 +772,7 @@ export class PgPostgreSqlExportProvider implements PostgreSqlExportProvider {
    * @returns {string} 字段定义 SQL 片段。
    */
   private renderColumnDefinition(column: PostgreSqlColumnDefinition): string {
-    const fragments = [this.escapeIdentifier(column.columnName), column.dataType];
+    const fragments = [escapeDoubleQuotedIdentifier(column.columnName), column.dataType];
 
     if (column.identityKind === "a") {
       fragments.push("GENERATED ALWAYS AS IDENTITY");
@@ -832,17 +805,7 @@ export class PgPostgreSqlExportProvider implements PostgreSqlExportProvider {
    * @returns {string} 表内约束 SQL 片段。
    */
   private renderTableConstraint(constraint: PostgreSqlConstraintDefinition): string {
-    return `CONSTRAINT ${this.escapeIdentifier(constraint.constraintName)} ${constraint.constraintDefinition}`;
-  }
-
-  /**
-   * 生成索引创建语句。
-   *
-   * @param {PostgreSqlIndexDefinition} index 索引 DDL 元数据。
-   * @returns {string} 索引 SQL。
-   */
-  private renderIndexStatement(index: PostgreSqlIndexDefinition): string {
-    return `${index.indexDefinition};`;
+    return `CONSTRAINT ${escapeDoubleQuotedIdentifier(constraint.constraintName)} ${constraint.constraintDefinition}`;
   }
 
   /**
@@ -877,7 +840,7 @@ export class PgPostgreSqlExportProvider implements PostgreSqlExportProvider {
   ): string {
     return [
       `ALTER SEQUENCE ${this.escapeQualifiedSequenceName(sequence)}`,
-      `OWNED BY ${this.escapeQualifiedTableName(target)}.${this.escapeIdentifier(sequence.columnName)};`,
+      `OWNED BY ${this.escapeQualifiedTableName(target)}.${escapeDoubleQuotedIdentifier(sequence.columnName)};`,
     ].join(" ");
   }
 
@@ -896,7 +859,7 @@ export class PgPostgreSqlExportProvider implements PostgreSqlExportProvider {
       .map((foreignKey) =>
         [
           `ALTER TABLE ${this.escapeQualifiedTableName(target)}`,
-          `ADD CONSTRAINT ${this.escapeIdentifier(foreignKey.constraintName)}`,
+          `ADD CONSTRAINT ${escapeDoubleQuotedIdentifier(foreignKey.constraintName)}`,
           `${foreignKey.constraintDefinition};`,
         ].join(" "),
       )
@@ -1127,7 +1090,7 @@ export class PgPostgreSqlExportProvider implements PostgreSqlExportProvider {
     row: Record<string, unknown>,
   ): string {
     const columnsSql = columnNames
-      .map((columnName) => this.escapeIdentifier(columnName))
+      .map((columnName) => escapeDoubleQuotedIdentifier(columnName))
       .join(", ");
     const valuesSql = columnNames
       .map((columnName) => this.formatSqlValue(row[columnName]))
@@ -1160,7 +1123,7 @@ export class PgPostgreSqlExportProvider implements PostgreSqlExportProvider {
     }
 
     if (value instanceof Date) {
-      return `'${this.escapeSqlString(value.toISOString())}'`;
+      return `'${escapeSingleQuotedString(value.toISOString())}'`;
     }
 
     if (Buffer.isBuffer(value)) {
@@ -1174,30 +1137,10 @@ export class PgPostgreSqlExportProvider implements PostgreSqlExportProvider {
     }
 
     if (typeof value === "object") {
-      return `'${this.escapeSqlString(stringifyObjectValue(value))}'`;
+      return `'${escapeSingleQuotedString(stringifyObjectValue(value))}'`;
     }
 
-    return `'${this.escapeSqlString(String(value))}'`;
-  }
-
-  /**
-   * 转义 PostgreSQL 字符串字面量内容。
-   *
-   * @param {string} value 待转义的字符串。
-   * @returns {string} 转义后的字符串字面量内容。
-   */
-  private escapeSqlString(value: string): string {
-    return value.replaceAll("'", "''");
-  }
-
-  /**
-   * 转义 PostgreSQL 标识符。
-   *
-   * @param {string} identifier 待转义的标识符。
-   * @returns {string} 转义后的标识符。
-   */
-  private escapeIdentifier(identifier: string): string {
-    return `"${identifier.replaceAll('"', '""')}"`;
+    return `'${escapeSingleQuotedString(String(value))}'`;
   }
 
   /**
@@ -1207,7 +1150,7 @@ export class PgPostgreSqlExportProvider implements PostgreSqlExportProvider {
    * @returns {string} 转义后的完整表名。
    */
   private escapeQualifiedTableName(target: SqlExportTableTarget): string {
-    return `${this.escapeIdentifier(target.schemaName)}.${this.escapeIdentifier(target.tableName)}`;
+    return `${escapeDoubleQuotedIdentifier(target.schemaName)}.${escapeDoubleQuotedIdentifier(target.tableName)}`;
   }
 
   /**
@@ -1217,7 +1160,7 @@ export class PgPostgreSqlExportProvider implements PostgreSqlExportProvider {
    * @returns {string} 转义后的完整 sequence 名称。
    */
   private escapeQualifiedSequenceName(sequence: PostgreSqlSequenceDefinition): string {
-    return `${this.escapeIdentifier(sequence.sequenceSchemaName)}.${this.escapeIdentifier(sequence.sequenceName)}`;
+    return `${escapeDoubleQuotedIdentifier(sequence.sequenceSchemaName)}.${escapeDoubleQuotedIdentifier(sequence.sequenceName)}`;
   }
 
   /**

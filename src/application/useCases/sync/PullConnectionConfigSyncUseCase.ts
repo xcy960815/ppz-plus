@@ -46,7 +46,9 @@ export class PullConnectionConfigSyncUseCase {
       throw new Error("VS Code 账号同步中还没有连接配置。");
     }
 
-    this.assertSupportedPayload(payload);
+    if (payload.version !== CONNECTION_SYNC_PAYLOAD_VERSION) {
+      throw new Error(`暂不支持版本 ${payload.version} 的连接同步载荷。`);
+    }
 
     const localConnections = await this.connectionRepository.list();
     const localConnectionById = new Map(
@@ -102,17 +104,6 @@ export class PullConnectionConfigSyncUseCase {
       decryptedPasswordCount,
       missingLocalPasswordCount,
     };
-  }
-
-  /**
-   * 确认同步载荷版本可被当前实现处理。
-   *
-   * @param {ConnectionSyncPayload} payload 远端同步载荷。
-   */
-  private assertSupportedPayload(payload: ConnectionSyncPayload): void {
-    if (payload.version !== CONNECTION_SYNC_PAYLOAD_VERSION) {
-      throw new Error(`暂不支持版本 ${payload.version} 的连接同步载荷。`);
-    }
   }
 
   /**

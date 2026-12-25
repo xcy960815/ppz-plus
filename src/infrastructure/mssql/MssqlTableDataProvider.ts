@@ -7,6 +7,7 @@ import type {
   TableRowPage,
 } from "../../application/shared/TableDataTypes";
 import type { MssqlTableDataProvider as MssqlTableDataProviderContract } from "../../application/mssql/MssqlTableDataProvider";
+import { escapeBracketIdentifier, escapeSingleQuotedString } from "../shared/sqlFormat";
 import { MssqlConnectionAdapter } from "./MssqlConnectionAdapter";
 import { MssqlRuntimeLoader } from "./MssqlRuntimeLoader";
 import type { MssqlDriverOptions, MssqlRuntimeConnectionPool } from "./MssqlRuntimeTypes";
@@ -634,7 +635,7 @@ export class MssqlTableDataProvider implements MssqlTableDataProviderContract {
    * @returns {string} 可拼接 SQL 的括号标识符。
    */
   private quoteIdentifier(value: string): string {
-    return `[${value.replaceAll("]", "]]")}]`;
+    return escapeBracketIdentifier(value);
   }
 
   /**
@@ -655,7 +656,7 @@ export class MssqlTableDataProvider implements MssqlTableDataProviderContract {
    * @returns {string} 可读 SQL 字面量。
    */
   private formatSqlLiteral(value: string): string {
-    return `'${value.replaceAll("'", "''")}'`;
+    return `'${escapeSingleQuotedString(value)}'`;
   }
 
   /**

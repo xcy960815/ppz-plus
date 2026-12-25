@@ -13,6 +13,7 @@ import type {
   Sqlite3TableUpdateValues,
 } from "../../application/sqlite3/Sqlite3TableDataProvider";
 import type { Sqlite3ConnectionConfig } from "../../domain/connections/ConnectionConfig";
+import { escapeDoubleQuotedIdentifier, escapeSingleQuotedString } from "../shared/sqlFormat";
 import { stringifyObjectValue } from "../shared/stringifyObjectValue";
 import { Sqlite3ConnectionAdapter } from "./Sqlite3ConnectionAdapter";
 import { Sqlite3RuntimeLoader } from "./Sqlite3RuntimeLoader";
@@ -692,7 +693,7 @@ export class Sqlite3TableDataProvider implements ApplicationSqlite3TableDataProv
    * @returns {string} 可安全拼接进 SQL 的标识符。
    */
   private quoteIdentifier(identifier: string): string {
-    return `"${identifier.replaceAll('"', '""')}"`;
+    return escapeDoubleQuotedIdentifier(identifier);
   }
 
   /**
@@ -730,6 +731,6 @@ export class Sqlite3TableDataProvider implements ApplicationSqlite3TableDataProv
       return `X'${value.toString("hex")}'`;
     }
 
-    return `'${String(value).replaceAll("'", "''")}'`;
+    return `'${escapeSingleQuotedString(String(value))}'`;
   }
 }

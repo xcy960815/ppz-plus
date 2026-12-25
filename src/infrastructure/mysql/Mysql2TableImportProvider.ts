@@ -10,6 +10,7 @@ import {
   isOperationCanceledError,
   throwIfCancellationRequested,
 } from "../../domain/tasks/CancellationSignal";
+import { escapeBacktickIdentifier } from "../shared/sqlFormat";
 import { MySqlConnectionAdapter } from "./MySqlConnectionAdapter";
 import { MySqlRuntimeLoader } from "./MySqlRuntimeLoader";
 import type { MySqlRuntimeClient } from "./MySqlRuntimeTypes";
@@ -209,7 +210,7 @@ export class Mysql2TableImportProvider implements MySqlTableImportProvider {
    * @returns {string} 转义后的标识符。
    */
   private escapeIdentifier(identifier: string): string {
-    return `\`${identifier.replaceAll("`", "``")}\``;
+    return escapeBacktickIdentifier(identifier);
   }
 
   /**

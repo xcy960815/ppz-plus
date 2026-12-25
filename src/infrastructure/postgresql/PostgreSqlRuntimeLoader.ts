@@ -1,6 +1,5 @@
 import { createRequire } from "node:module";
 
-import type { PostgreSqlDriverOptions } from "./PostgreSqlConnectionAdapter";
 import type { PgRuntimeModule } from "./PgRuntimeTypes";
 
 /**

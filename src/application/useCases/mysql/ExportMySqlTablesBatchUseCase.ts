@@ -90,7 +90,7 @@ export class ExportMySqlTablesBatchUseCase {
     const successes: SqlExportBatchSuccessItem[] = [];
     const failures: SqlExportBatchFailureItem[] = [];
 
-    this.reportProgress(input.progressReporter, {
+    input.progressReporter?.({
       completedItems: 0,
       totalItems: tables.length,
       message: `正在准备导出 ${tables.length} 张 MySQL 表...`,
@@ -103,7 +103,7 @@ export class ExportMySqlTablesBatchUseCase {
       const completedItems = index;
       const targetName = `${table.schemaName}.${table.tableName}`;
 
-      this.reportProgress(input.progressReporter, {
+      input.progressReporter?.({
         completedItems,
         totalItems: tables.length,
         message: `正在导出 ${targetName}...`,
@@ -160,7 +160,7 @@ export class ExportMySqlTablesBatchUseCase {
         });
       }
 
-      this.reportProgress(input.progressReporter, {
+      input.progressReporter?.({
         completedItems: index + 1,
         totalItems: tables.length,
         message: `已导出 ${index + 1}/${tables.length} 张 MySQL 表。`,
@@ -168,7 +168,7 @@ export class ExportMySqlTablesBatchUseCase {
       });
     }
 
-    this.reportProgress(input.progressReporter, {
+    input.progressReporter?.({
       completedItems: tables.length,
       totalItems: tables.length,
       message: "MySQL 批量导出完成。",
@@ -266,18 +266,5 @@ export class ExportMySqlTablesBatchUseCase {
     }
 
     return Math.min(100, Math.max(0, (completedItems / totalItems) * 100));
-  }
-
-  /**
-   * 向可选进度回调安全上报进度。
-   *
-   * @param {SqlExportTaskProgressReporter | undefined} progressReporter 可选的导出进度回调。
-   * @param {Parameters<SqlExportTaskProgressReporter>[0]} progress 当前导出任务进度。
-   */
-  private reportProgress(
-    progressReporter: SqlExportTaskProgressReporter | undefined,
-    progress: Parameters<SqlExportTaskProgressReporter>[0],
-  ): void {
-    progressReporter?.(progress);
   }
 }

@@ -45,7 +45,8 @@ export class CheckSqlExportCapabilityUseCase {
    */
   public execute(engine: DatabaseEngine, kind: SqlExportKind): SqlExportCapabilityCheck {
     // 获取当前导出类型要求的能力键。
-    const requiredCapabilityKeys = this.resolveRequiredCapabilityKeys(kind);
+    const requiredCapabilityKeys: readonly DatabaseCapabilityKey[] =
+      kind === "ddl" ? ["exportDdl"] : kind === "dml" ? ["exportDml"] : ["exportDdl", "exportDml"];
 
     // 读取目标数据库的能力声明。
     const declaration = this.capabilityCatalog.find(engine);
@@ -65,23 +66,5 @@ export class CheckSqlExportCapabilityUseCase {
         requirements.every((requirement) => requirement.support === "supported"),
       requirements,
     };
-  }
-
-  /**
-   * 将 SQL 导出类型转换为需要满足的能力键。
-   *
-   * @param {SqlExportKind} kind 导出的 SQL 内容类型。
-   * @returns {readonly DatabaseCapabilityKey[]} 当前导出类型要求的能力键列表。
-   */
-  private resolveRequiredCapabilityKeys(kind: SqlExportKind): readonly DatabaseCapabilityKey[] {
-    if (kind === "ddl") {
-      return ["exportDdl"];
-    }
-
-    if (kind === "dml") {
-      return ["exportDml"];
-    }
-
-    return ["exportDdl", "exportDml"];
   }
 }

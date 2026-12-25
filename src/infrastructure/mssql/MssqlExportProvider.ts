@@ -12,6 +12,8 @@ import type {
 } from "../../domain/export/SqlExportDocument";
 import { formatSqlExportFileName } from "../../domain/export/SqlExportFileName";
 import { SQL_EXPORT_FORMAT } from "../../domain/export/SqlExportFormat";
+import { formatDateCellValue } from "../shared/formatDateCellValue";
+import { escapeBracketIdentifier, escapeSingleQuotedString } from "../shared/sqlFormat";
 import { stringifyObjectValue } from "../shared/stringifyObjectValue";
 import { MssqlConnectionAdapter } from "./MssqlConnectionAdapter";
 import { MssqlRuntimeLoader } from "./MssqlRuntimeLoader";
@@ -378,8 +380,8 @@ export class MssqlExportProvider implements MssqlExportProviderContract {
    * @returns {string} 条件创建 schema 的 SQL。
    */
   private renderCreateSchemaStatement(schemaName: string): string {
-    const literal = schemaName.replaceAll("'", "''");
-    return `IF SCHEMA_ID(N'${literal}') IS NULL EXEC(N'CREATE SCHEMA ${this.escapeIdentifier(schemaName)};');`;
+    const literal = escapeSingleQuotedString(schemaName);
+    return `IF SCHEMA_ID(N'${literal}') IS NULL EXEC(N'CREATE SCHEMA ${escapeBracketIdentifier(schemaName)};');`;
   }
 
   /**
@@ -518,7 +520,9 @@ export class MssqlExportProvider implements MssqlExportProviderContract {
     if (options.includeForeignKeys) {
       const foreignKeys = await this.listForeignKeys(pool, target);
       if (foreignKeys.length > 0) {
-        blocks.push(foreignKeyStatements(target, foreignKeys));
+        blocks.push(
+          foreignKeys.map((foreignKey) => foreignKeyStatement(target, foreignKey)).join("\n"),
+        );
       }
     }
 
@@ -561,7 +565,7 @@ export class MssqlExportProvider implements MssqlExportProviderContract {
         "WHERE c.object_id = OBJECT_ID(@p1)",
         "ORDER BY c.column_id",
       ].join(" "),
-      [this.renderQualifiedObjectLiteral(target)],
+      [this.renderQualifiedTableLabel(target)],
     );
 
     return rows
@@ -594,7 +598,7 @@ export class MssqlExportProvider implements MssqlExportProviderContract {
         "WHERE kc.type = 'PK' AND kc.parent_object_id = OBJECT_ID(@p1)",
         "ORDER BY ic.key_ordinal",
       ].join(" "),
-      [this.renderQualifiedObjectLiteral(target)],
+      [this.renderQualifiedTableLabel(target)],
     );
 
     const constraintName = rows[0]?.constraintName;
@@ -648,7 +652,7 @@ export class MssqlExportProvider implements MssqlExportProviderContract {
         "AND i.type IN (1, 2)",
         "ORDER BY i.name, ic.key_ordinal",
       ].join(" "),
-      [this.renderQualifiedObjectLiteral(target)],
+      [this.renderQualifiedTableLabel(target)],
     );
 
     return groupIndexRows(rows);
@@ -685,7 +689,7 @@ export class MssqlExportProvider implements MssqlExportProviderContract {
         "WHERE fk.parent_object_id = OBJECT_ID(@p1)",
         "ORDER BY fk.name, fkc.constraint_column_id",
       ].join(" "),
-      [this.renderQualifiedObjectLiteral(target)],
+      [this.renderQualifiedTableLabel(target)],
     );
 
     return groupForeignKeyRows(rows);
@@ -745,7 +749,7 @@ export class MssqlExportProvider implements MssqlExportProviderContract {
     const qualifiedTable = this.escapeQualifiedTableName(target);
 
     return [
-      `IF OBJECT_ID(N'${this.renderQualifiedObjectLiteral(target)}', N'U') IS NULL`,
+      `IF OBJECT_ID(N'${this.renderQualifiedTableLabel(target)}', N'U') IS NULL`,
       "BEGIN",
       `CREATE TABLE ${qualifiedTable} (`,
       `${tableElements.map((element) => `\t${element}`).join(",\n")}`,
@@ -761,7 +765,7 @@ export class MssqlExportProvider implements MssqlExportProviderContract {
    * @returns {string} 字段定义 SQL 片段。
    */
   private renderColumnDdlDefinition(column: MssqlColumnDdlDefinition): string {
-    const name = this.escapeIdentifier(column.columnName);
+    const name = escapeBracketIdentifier(column.columnName);
 
     if (column.computedDefinition !== null) {
       return `${name} AS ${column.computedDefinition}`;
@@ -826,13 +830,14 @@ export class MssqlExportProvider implements MssqlExportProviderContract {
     const kind = index.indexKind === "CLUSTERED" ? "CLUSTERED" : "NONCLUSTERED";
     const columns = index.columns
       .map(
-        (column) => `${this.escapeIdentifier(column.name)} ${column.isDescending ? "DESC" : "ASC"}`,
+        (column) =>
+          `${escapeBracketIdentifier(column.name)} ${column.isDescending ? "DESC" : "ASC"}`,
       )
       .join(", ");
     return [
-      `IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name = N'${index.indexName.replaceAll("'", "''")}'`,
-      `AND object_id = OBJECT_ID(N'${this.renderQualifiedObjectLiteral(target)}'))`,
-      `CREATE ${uniqueness}${kind} INDEX ${this.escapeIdentifier(index.indexName)}`,
+      `IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name = N'${escapeSingleQuotedString(index.indexName)}'`,
+      `AND object_id = OBJECT_ID(N'${this.renderQualifiedTableLabel(target)}'))`,
+      `CREATE ${uniqueness}${kind} INDEX ${escapeBracketIdentifier(index.indexName)}`,
       `ON ${this.escapeQualifiedTableName(target)} (${columns});`,
     ].join(" ");
   }
@@ -901,7 +906,7 @@ export class MssqlExportProvider implements MssqlExportProviderContract {
         "WHERE object_id = OBJECT_ID(@p1)",
         `AND (${conditions})`,
       ].join(" "),
-      [this.renderQualifiedObjectLiteral(target), ...columnNames],
+      [this.renderQualifiedTableLabel(target), ...columnNames],
     );
 
     return readCount(rows);
@@ -921,7 +926,7 @@ export class MssqlExportProvider implements MssqlExportProviderContract {
     row: Record<string, unknown>,
   ): string {
     const columnsSql = columnNames
-      .map((columnName) => this.escapeIdentifier(columnName))
+      .map((columnName) => escapeBracketIdentifier(columnName))
       .join(", ");
     const valuesSql = columnNames
       .map((columnName) => this.formatSqlValue(row[columnName]))
@@ -954,7 +959,7 @@ export class MssqlExportProvider implements MssqlExportProviderContract {
     }
 
     if (value instanceof Date) {
-      return `'${formatDateLiteral(value)}'`;
+      return `'${formatDateCellValue(value)}'`;
     }
 
     if (Buffer.isBuffer(value)) {
@@ -962,24 +967,14 @@ export class MssqlExportProvider implements MssqlExportProviderContract {
     }
 
     if (typeof value === "string") {
-      return `N'${value.replaceAll("'", "''")}'`;
+      return `N'${escapeSingleQuotedString(value)}'`;
     }
 
     if (typeof value === "object") {
-      return `N'${stringifyObjectValue(value).replaceAll("'", "''")}'`;
+      return `N'${escapeSingleQuotedString(stringifyObjectValue(value))}'`;
     }
 
-    return `N'${String(value).replaceAll("'", "''")}'`;
-  }
-
-  /**
-   * 转义 MSSQL 标识符。
-   *
-   * @param {string} identifier 待转义的标识符。
-   * @returns {string} 转义后的括号标识符。
-   */
-  private escapeIdentifier(identifier: string): string {
-    return `[${identifier.replaceAll("]", "]]")}]`;
+    return `N'${escapeSingleQuotedString(String(value))}'`;
   }
 
   /**
@@ -989,21 +984,11 @@ export class MssqlExportProvider implements MssqlExportProviderContract {
    * @returns {string} 转义后的完整表名。
    */
   private escapeQualifiedTableName(target: SqlExportTableTarget): string {
-    return `${this.escapeIdentifier(target.schemaName)}.${this.escapeIdentifier(target.tableName)}`;
+    return `${escapeBracketIdentifier(target.schemaName)}.${escapeBracketIdentifier(target.tableName)}`;
   }
 
   /**
-   * 渲染 OBJECT_ID / 日志使用的 schema.table 字面量。
-   *
-   * @param {SqlExportTableTarget} target 表级导出目标。
-   * @returns {string} 未转义引号的 schema.table 文本。
-   */
-  private renderQualifiedObjectLiteral(target: SqlExportTableTarget): string {
-    return `${target.schemaName}.${target.tableName}`;
-  }
-
-  /**
-   * 渲染日志和注释中使用的完整表名。
+   * 渲染 OBJECT_ID / 日志和注释中使用的 schema.table 文本。
    *
    * @param {SqlExportTableTarget} target 表级导出目标。
    * @returns {string} 可读的 schema.table 标签。
@@ -1024,12 +1009,11 @@ function foreignKeyStatement(
   target: SqlExportTableTarget,
   foreignKey: MssqlForeignKeyDefinition,
 ): string {
-  const bracket = (value: string): string => `[${value.replaceAll("]", "]]")}]`;
   return [
-    `ALTER TABLE ${bracket(target.schemaName)}.${bracket(target.tableName)}`,
-    `ADD CONSTRAINT ${bracket(foreignKey.fkName)}`,
-    `FOREIGN KEY (${foreignKey.columns.map(bracket).join(", ")})`,
-    `REFERENCES ${bracket(foreignKey.refSchemaName)}.${bracket(foreignKey.refTableName)} (${foreignKey.refColumns.map(bracket).join(", ")});`,
+    `ALTER TABLE ${escapeBracketIdentifier(target.schemaName)}.${escapeBracketIdentifier(target.tableName)}`,
+    `ADD CONSTRAINT ${escapeBracketIdentifier(foreignKey.fkName)}`,
+    `FOREIGN KEY (${foreignKey.columns.map(escapeBracketIdentifier).join(", ")})`,
+    `REFERENCES ${escapeBracketIdentifier(foreignKey.refSchemaName)}.${escapeBracketIdentifier(foreignKey.refTableName)} (${foreignKey.refColumns.map(escapeBracketIdentifier).join(", ")});`,
   ].join(" ");
 }
 
@@ -1142,50 +1126,12 @@ function groupIndexRows(rows: readonly Record<string, unknown>[]): readonly Mssq
  * @returns {string} 表内 PRIMARY KEY 约束 SQL 片段。
  */
 function renderPrimaryKeyConstraint(primaryKey: MssqlPrimaryKeyDefinition): string {
-  const bracket = (value: string): string => `[${value.replaceAll("]", "]]")}]`;
   const columns = primaryKey.columns
-    .map((column) => `${bracket(column.name)} ${column.isDescending ? "DESC" : "ASC"}`)
+    .map(
+      (column) => `${escapeBracketIdentifier(column.name)} ${column.isDescending ? "DESC" : "ASC"}`,
+    )
     .join(", ");
-  return `CONSTRAINT ${bracket(primaryKey.constraintName)} PRIMARY KEY CLUSTERED (${columns})`;
-}
-
-/**
- * 生成外键 ALTER TABLE 语句（供类内引用的独立函数版本）。
- *
- * @param {SqlExportTableTarget} target 外键所在的表目标。
- * @param {readonly MssqlForeignKeyDefinition} foreignKeys 外键约束列表。
- * @returns {string} 多条 ALTER TABLE SQL。
- */
-function foreignKeyStatements(
-  target: SqlExportTableTarget,
-  foreignKeys: readonly MssqlForeignKeyDefinition[],
-): string {
-  return foreignKeys.map((foreignKey) => foreignKeyStatement(target, foreignKey)).join("\n");
-}
-
-/**
- * 格式化日期字面量为 SQL Server 可解析的本地时间文本。
- *
- * @param {Date} value 原始 Date 值。
- * @returns {string} `YYYY-MM-DD HH:MM:SS.mmm` 文本。
- */
-function formatDateLiteral(value: Date): string {
-  const pad = (part: number, width: number): string => part.toString().padStart(width, "0");
-  return [
-    pad(value.getFullYear(), 4),
-    "-",
-    pad(value.getMonth() + 1, 2),
-    "-",
-    pad(value.getDate(), 2),
-    " ",
-    pad(value.getHours(), 2),
-    ":",
-    pad(value.getMinutes(), 2),
-    ":",
-    pad(value.getSeconds(), 2),
-    ".",
-    pad(value.getMilliseconds(), 3),
-  ].join("");
+  return `CONSTRAINT ${escapeBracketIdentifier(primaryKey.constraintName)} PRIMARY KEY CLUSTERED (${columns})`;
 }
 
 /**

@@ -6,6 +6,7 @@ import type {
   SqlExportTableTarget,
 } from "../../domain/export/SqlExportDocument";
 import { formatSqlExportFileName } from "../../domain/export/SqlExportFileName";
+import { escapeDoubleQuotedIdentifier, escapeSingleQuotedString } from "../shared/sqlFormat";
 import { stringifyObjectValue } from "../shared/stringifyObjectValue";
 import { Sqlite3ConnectionAdapter } from "./Sqlite3ConnectionAdapter";
 import { Sqlite3RuntimeLoader } from "./Sqlite3RuntimeLoader";
@@ -96,7 +97,8 @@ export class Sqlite3ExportProvider implements ApplicationSqlite3ExportProvider {
    * @returns {Promise<string>} DML SQL 文本。
    */
   private async exportDml(database: Sqlite3RuntimeDatabase, tableName: string): Promise<string> {
-    const rows = await this.all(database, `SELECT * FROM ${this.quoteIdentifier(tableName)}`, []);
+    const quotedTable = escapeDoubleQuotedIdentifier(tableName);
+    const rows = await this.all(database, `SELECT * FROM ${quotedTable}`, []);
 
     if (rows.length === 0) {
       return `-- ${tableName} 没有可导出的数据。`;
@@ -104,7 +106,7 @@ export class Sqlite3ExportProvider implements ApplicationSqlite3ExportProvider {
 
     const columnNames = Object.keys(rows[0]);
     const quotedColumns = columnNames
-      .map((columnName) => this.quoteIdentifier(columnName))
+      .map((columnName) => escapeDoubleQuotedIdentifier(columnName))
       .join(", ");
 
     return rows
@@ -112,9 +114,7 @@ export class Sqlite3ExportProvider implements ApplicationSqlite3ExportProvider {
         const values = columnNames
           .map((columnName) => this.formatLiteral(row[columnName]))
           .join(", ");
-        return `INSERT INTO ${this.quoteIdentifier(
-          tableName,
-        )} (${quotedColumns}) VALUES (${values});`;
+        return `INSERT INTO ${quotedTable} (${quotedColumns}) VALUES (${values});`;
       })
       .join("\n");
   }
@@ -189,16 +189,6 @@ export class Sqlite3ExportProvider implements ApplicationSqlite3ExportProvider {
   }
 
   /**
-   * 转义 SQLite3 标识符。
-   *
-   * @param {string} identifier 原始标识符。
-   * @returns {string} 可安全拼接进 SQL 的标识符。
-   */
-  private quoteIdentifier(identifier: string): string {
-    return `"${identifier.replaceAll('"', '""')}"`;
-  }
-
-  /**
    * 格式化 SQLite3 INSERT 字面量。
    *
    * @param {unknown} value 原始单元格值。
@@ -222,9 +212,9 @@ export class Sqlite3ExportProvider implements ApplicationSqlite3ExportProvider {
     }
 
     if (typeof value === "object") {
-      return `'${stringifyObjectValue(value).replaceAll("'", "''")}'`;
+      return `'${escapeSingleQuotedString(stringifyObjectValue(value))}'`;
     }
 
-    return `'${String(value).replaceAll("'", "''")}'`;
+    return `'${escapeSingleQuotedString(String(value))}'`;
   }
 }

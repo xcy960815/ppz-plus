@@ -21,6 +21,9 @@ export class CreateImportErrorReportUseCase {
           )
         : ["- 未提供字段映射。"];
 
+    const stageLabel =
+      input.stage === "mapping" ? "字段映射" : input.stage === "preview" ? "预览" : "执行";
+
     return {
       language: "markdown",
       content: [
@@ -29,7 +32,7 @@ export class CreateImportErrorReportUseCase {
         `- 格式：${input.formatName}`,
         `- 文件：${input.fileName}`,
         `- 目标：${input.targetName}`,
-        `- 阶段：${this.formatStage(input.stage)}`,
+        `- 阶段：${stageLabel}`,
         `- 创建时间：${new Date().toISOString()}`,
         "",
         "## 错误",
@@ -44,23 +47,5 @@ export class CreateImportErrorReportUseCase {
         "",
       ].join("\n"),
     };
-  }
-
-  /**
-   * 格式化导入错误阶段。
-   *
-   * @param {ImportErrorReportInput['stage']} stage 原始导入错误阶段。
-   * @returns {string} 报告中展示的阶段名称。
-   */
-  private formatStage(stage: ImportErrorReportInput["stage"]): string {
-    if (stage === "mapping") {
-      return "字段映射";
-    }
-
-    if (stage === "preview") {
-      return "预览";
-    }
-
-    return "执行";
   }
 }

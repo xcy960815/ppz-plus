@@ -8,6 +8,7 @@ import type {
 } from "../../domain/export/SqlExportDocument";
 import { formatSqlExportFileName } from "../../domain/export/SqlExportFileName";
 import { SQL_EXPORT_FORMAT } from "../../domain/export/SqlExportFormat";
+import { escapeBacktickIdentifier, escapeMySqlString } from "../shared/sqlFormat";
 import { stringifyObjectValue } from "../shared/stringifyObjectValue";
 import { MySqlConnectionAdapter } from "./MySqlConnectionAdapter";
 import { MySqlRuntimeLoader } from "./MySqlRuntimeLoader";
@@ -194,7 +195,7 @@ export class Mysql2ExportProvider implements MySqlExportProvider {
    * @returns {string} 数据库创建和切换 SQL。
    */
   private renderDatabaseUseBlock(schemaName: string): string {
-    const schemaSql = this.escapeIdentifier(schemaName);
+    const schemaSql = escapeBacktickIdentifier(schemaName);
 
     return [
       "SET FOREIGN_KEY_CHECKS = 0;",
@@ -396,7 +397,7 @@ export class Mysql2ExportProvider implements MySqlExportProvider {
     row: Record<string, unknown>,
   ): string {
     const columnsSql = columnNames
-      .map((columnName) => this.escapeIdentifier(columnName))
+      .map((columnName) => escapeBacktickIdentifier(columnName))
       .join(", ");
     const valuesSql = columnNames
       .map((columnName) => this.formatSqlValue(row[columnName]))
@@ -429,7 +430,7 @@ export class Mysql2ExportProvider implements MySqlExportProvider {
     }
 
     if (value instanceof Date) {
-      return `'${this.escapeSqlString(value.toISOString().slice(0, 19).replace("T", " "))}'`;
+      return `'${escapeMySqlString(value.toISOString().slice(0, 19).replace("T", " "))}'`;
     }
 
     if (Buffer.isBuffer(value)) {
@@ -441,38 +442,10 @@ export class Mysql2ExportProvider implements MySqlExportProvider {
     }
 
     if (typeof value === "object") {
-      return `'${this.escapeSqlString(stringifyObjectValue(value))}'`;
+      return `'${escapeMySqlString(stringifyObjectValue(value))}'`;
     }
 
-    return `'${this.escapeSqlString(String(value))}'`;
-  }
-
-  /**
-   * 转义 MySQL 字符串字面量内容。
-   *
-   * @param {string} value 待转义的字符串。
-   * @returns {string} 转义后的字符串字面量内容。
-   */
-  private escapeSqlString(value: string): string {
-    return value
-      .replaceAll("\\", "\\\\")
-      .replaceAll("\0", "\\0")
-      .replaceAll("\n", "\\n")
-      .replaceAll("\r", "\\r")
-      .replaceAll("\b", "\\b")
-      .replaceAll("\t", "\\t")
-      .replaceAll("\u001a", "\\Z")
-      .replaceAll("'", "\\'");
-  }
-
-  /**
-   * 转义 MySQL 标识符。
-   *
-   * @param {string} identifier 待转义的标识符。
-   * @returns {string} 转义后的标识符。
-   */
-  private escapeIdentifier(identifier: string): string {
-    return `\`${identifier.replaceAll("`", "``")}\``;
+    return `'${escapeMySqlString(String(value))}'`;
   }
 
   /**
@@ -482,6 +455,6 @@ export class Mysql2ExportProvider implements MySqlExportProvider {
    * @returns {string} 转义后的完整表名。
    */
   private escapeQualifiedTableName(target: SqlExportTableTarget): string {
-    return `${this.escapeIdentifier(target.schemaName)}.${this.escapeIdentifier(target.tableName)}`;
+    return `${escapeBacktickIdentifier(target.schemaName)}.${escapeBacktickIdentifier(target.tableName)}`;
   }
 }

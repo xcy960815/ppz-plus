@@ -5,6 +5,7 @@ import type {
   MssqlTableMetadata,
 } from "../../application/mssql/MssqlMetadataProvider";
 import type { MssqlConnectionConfig } from "../../domain/connections/ConnectionConfig";
+import { escapeSingleQuotedString } from "../shared/sqlFormat";
 import { MssqlConnectionAdapter } from "./MssqlConnectionAdapter";
 import { MssqlRuntimeLoader } from "./MssqlRuntimeLoader";
 import type { MssqlDriverOptions, MssqlRuntimeConnectionPool } from "./MssqlRuntimeTypes";
@@ -157,7 +158,7 @@ export class MssqlMetadataProvider implements MssqlMetadataProviderContract {
    * @returns {string} 已加单引号并转义内部单引号的字面量。
    */
   private quoteLiteral(value: string): string {
-    return `'${value.replaceAll("'", "''")}'`;
+    return `'${escapeSingleQuotedString(value)}'`;
   }
 
   /**
