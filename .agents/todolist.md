@@ -91,6 +91,7 @@ SQL 功能：
 导入能力：
 
 - SQL 文件导入 `✅`
+- SQL 文件执行确认 Webview 与风险预览 `✅`
 - MySQL SQL 文件导入兼容 dump 中的 `DELIMITER` 指令 `✅`
 - CSV 导入 `✅`
 - JSON 导入 `✅`

@@ -17,6 +17,7 @@ import {
   showTaskCanceledMessage,
 } from "./TaskCancellationPresenter";
 import type { DatabaseConnectionsTreeNode } from "../explorer/DatabaseConnectionsTreeNode";
+import { SqlFileImportConfirmationPanel } from "../import/SqlFileImportConfirmationPanel";
 
 /**
  * 从 VS Code 入口导入 MySQL SQL 文件。
@@ -174,23 +175,17 @@ export class ImportMySqlSqlFileCommand implements ExtensionCommand {
       return false;
     }
 
-    const action = await vscode.window.showInformationMessage(
-      `确定在“${connection.name}”上执行 SQL 文件“${fileName}”？`,
-      {
-        modal: true,
-        detail: [
-          `行数：${preview.totalLines}`,
-          preview.totalLines > 20 ? "仅显示前 20 行。" : "",
-          "预览：",
-          preview.previewText,
-        ]
-          .filter((line) => line.length > 0)
-          .join("\n"),
-      },
-      "执行",
-    );
+    const confirmationPanel = new SqlFileImportConfirmationPanel();
+    const confirmed = await confirmationPanel.show({
+      connectionName: connection.name,
+      connectionTarget: describeConnectionTarget(connection),
+      databaseName: connection.mode === "parameters" ? connection.database : "由连接 URL 决定",
+      fileName,
+      totalLines: preview.totalLines,
+      previewText: preview.previewText,
+    });
 
-    if (action !== "执行") {
+    if (!confirmed) {
       await vscode.window.showInformationMessage("已取消 SQL 文件导入。");
       return false;
     }
